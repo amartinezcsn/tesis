@@ -151,23 +151,31 @@ def execute(command,config_path=None):
             if sales_completed is None:
                 sales_completed = sales
             panel_completed.to_csv(output/'panel_semanal_completado_promedio_simple.csv')
-            sales_completed.to_csv(output/'ventas_semanales_completadas_promedio_simple.csv')
+            if sales_completed is not None:
+                sales_completed.to_csv(output/'ventas_semanales_completadas_promedio_simple.csv')
             pd.concat([purchase_imputations,sales_imputations],ignore_index=True).to_csv(
                 output/'imputaciones_promedio_simple.csv',index=False)
-            pd.DataFrame([
+            resumen_imputacion=[
                 dict(fuente='compras',semanas_observadas=int(panel.loc[cfg.imputation_start:cfg.imputation_end,'total'].notna().sum()),
                      semanas_estimadas=int(panel_completed.loc[cfg.imputation_start:cfg.imputation_end,'total'].notna().sum()-panel.loc[cfg.imputation_start:cfg.imputation_end,'total'].notna().sum()),
                      periodo_inicio=cfg.imputation_start,periodo_fin=cfg.imputation_end),
-                dict(fuente='ventas',semanas_observadas=int(sales.loc[cfg.imputation_start:cfg.imputation_end,'importe_nominal'].notna().sum()),
+            ]
+            if sales is not None:
+                resumen_imputacion.append(dict(fuente='ventas',semanas_observadas=int(sales.loc[cfg.imputation_start:cfg.imputation_end,'importe_nominal'].notna().sum()),
                      semanas_estimadas=int(sales_completed.loc[cfg.imputation_start:cfg.imputation_end,'estado_dato'].eq('estimado_promedio_simple').sum()),
-                     periodo_inicio=cfg.imputation_start,periodo_fin=cfg.imputation_end),
-            ]).to_csv(output/'resumen_imputacion.csv',index=False)
+                     periodo_inicio=cfg.imputation_start,periodo_fin=cfg.imputation_end))
+            pd.DataFrame(resumen_imputacion).to_csv(output/'resumen_imputacion.csv',index=False)
+        training_panel=panel
+        if cfg.use_imputed_panel_for_training:
+            training_panel=panel_completed.drop(columns=['estado_dato'],errors='ignore')
+            training_panel.attrs['observed_week_mask']=panel.total.notna()
+            training_panel.attrs['imputed_week_mask']=panel.total.isna() & panel_completed.total.notna()
         from .experiment import run_experiment
         from .reporting import export_results,quality_controls
         print('Entrenamiento y evaluación: selección interna, prueba final y persistencia.',flush=True)
         # La función experimental separa la elección de hiperparámetros del
         # periodo final, que solo sirve para evaluar las decisiones ya fijadas.
-        result=run_experiment(panel,cfg,exog,output,sales,demo)
+        result=run_experiment(training_panel,cfg,exog,output,sales,demo)
         controls=quality_controls(panel,result)
         excluded_labels={str(value).strip().upper() for value in cfg.excluded_budget_categories}
         present_excluded=excluded_labels.intersection(str(col).strip().upper() for col in panel.columns)
