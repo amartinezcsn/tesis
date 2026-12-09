@@ -28,6 +28,7 @@ class Config:
     end: str = ''
     imputation_start: str | None = None
     imputation_end: str | None = None
+    use_imputed_panel_for_training: bool = False
     holdout_weeks: int = 16
     tuning_origins: int = 8
     # Rolling real: None/1 conserva el contrato de fixtures legacy.
@@ -61,7 +62,7 @@ class Config:
         """Fallar temprano si un parámetro contradice el protocolo."""
         if type(self.min_training_observations) is not int or self.min_training_observations < 8:
             raise ValueError('min_training_observations requiere entero >= 8.')
-        for key in ('source_approved','use_rf','use_arima','use_ridge','use_extended_statistical','use_residual_hybrid','use_neural_network','zero_targets_valid'):
+        for key in ('source_approved','use_rf','use_arima','use_ridge','use_extended_statistical','use_residual_hybrid','use_neural_network','zero_targets_valid','use_imputed_panel_for_training'):
             if not isinstance(getattr(self,key),bool):
                 raise ValueError(f'{key} requiere booleano JSON true/false, no texto.')
         duplicate_rows = self.approved_duplicate_rows
@@ -103,6 +104,8 @@ class Config:
                 raise ValueError('El periodo de imputación debe ser lunes a lunes en orden.')
             if self.start and self.end and (imp_start < pd.Timestamp(self.start) or imp_end > pd.Timestamp(self.end)):
                 raise ValueError('El periodo de imputación debe estar dentro del periodo general.')
+        if self.use_imputed_panel_for_training and self.imputation_start is None:
+            raise ValueError('El panel imputado requiere un periodo de imputación definido.')
         if not 0 < self.threshold <= 1 or any(not 0 < w < 1 for w in self.weights):
             raise ValueError('Umbral/pesos inválidos; un híbrido requiere dos componentes.')
         if not self.weights or not self.alphas or any(not 0 < a <= 1 for a in self.alphas):

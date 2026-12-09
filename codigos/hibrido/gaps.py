@@ -254,6 +254,8 @@ def gap_partitions(panel,cfg):
         raise ValueError('Historia insuficiente para construir los folds rolling configurados.')
     # Los objetivos ausentes no se imputan ni bloquean la corrida exploratoria;
     # quedan trazados en ``particiones`` para que sus exclusiones sean visibles.
+    observed_mask=pd.Series(panel.attrs.get('observed_week_mask',panel.total.notna()),index=panel.index).fillna(False).astype(bool)
+    imputed_mask=pd.Series(panel.attrs.get('imputed_week_mask',False),index=panel.index).fillna(False).astype(bool)
     rows=[]
     for stage,origins in [('validacion_interna',tuning),('evaluacion',evaluation)]:
         for o in origins:
@@ -261,8 +263,12 @@ def gap_partitions(panel,cfg):
                 target=o+h-1;available=target<len(panel) and pd.notna(panel.total.iloc[target])
                 first_training=max(0, o-cfg.training_window_weeks) if cfg.training_window_weeks is not None else 0
                 train_history=panel.total.iloc[first_training:o].dropna()
+                targets=training_targets(panel,o,h,cfg)
+                observed_count=sum(bool(observed_mask.iloc[t]) for t in targets)
+                imputed_count=sum(bool(imputed_mask.iloc[t]) for t in targets)
                 rows.append(dict(etapa=stage,origen=panel.index[o],fecha_objetivo=panel.index[0]+pd.Timedelta(weeks=target),horizonte=h,
                     entrenamiento_inicio=panel.index[first_training],ultima_etiqueta_entrenamiento=train_history.index[-1],
-                    n_entrenamiento_observado=len(training_targets(panel,o,h,cfg)),objetivo_observado=bool(available),
+                    n_entrenamiento_observado=observed_count,n_entrenamiento_imputado=imputed_count,
+                    n_entrenamiento_disponible=len(targets),objetivo_observado=bool(available),
                     motivo='' if available else 'fuera_del_periodo' if target>=len(panel) else 'semana_incierta'))
     return cutoff,tuning,evaluation,pd.DataFrame(rows)
